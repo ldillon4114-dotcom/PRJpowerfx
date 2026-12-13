@@ -132,8 +132,11 @@ async function startLive(){
   enterLive();
  }catch(e){
   var msg='could not start. ';
-  if(e&&e.name==='NotAllowedError'){ msg+='allow camera access for this page, then tap start again.'; }
-  else{ msg+='close and reopen the page, then try again.'; }
+  if(e&&e.name==='NotAllowedError'){ msg+='camera access was blocked for this page. allow the camera, then tap start again.'; }
+  else if(e&&e.name==='NotFoundError'){ msg+='no camera found. try again on your phone or mac, not another device.'; }
+  else if(e&&e.name==='NotReadableError'){ msg+='the camera is busy. close other apps using it, then tap start again.'; }
+  else if(!navigator.mediaDevices){ msg+='this browser window cannot reach the camera. open the link in Safari or Chrome, not inside another app.'; }
+  else{ msg+='it failed on '+String(e&&e.name||e)+'. tap start again, and if it keeps failing tell me that word.'; }
   st.textContent=msg;
   if(cam){ var ts=cam.getTracks(); for(var i=0;i<ts.length;i++)ts[i].stop(); cam=null; }
  }
