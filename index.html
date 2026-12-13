@@ -27,7 +27,7 @@ html,body{height:100%;background:#05070d;color:#e8eefc;font-family:-apple-system
 #status{text-align:center;font-size:13px;color:#ffd27f;margin-top:14px;min-height:18px}
 #live{position:absolute;inset:0;background:#000}
 #cv{position:absolute;inset:0;width:100%;height:100%;display:block}
-#vid{display:none}
+#vid{position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none}
 #bar{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;right:10px;display:flex;align-items:center;gap:8px;z-index:5}
 #bar button{background:rgba(10,16,30,.72);border:1px solid #2a3a5e;color:#dfe8ff;border-radius:20px;padding:9px 14px;font-size:13px;font-weight:700;letter-spacing:1px}
 #powerChip{background:rgba(10,16,30,.72);border:1px solid var(--pc,#2a6df0);color:var(--pc,#7fd4ff);border-radius:20px;padding:9px 14px;font-size:12px;font-weight:800;letter-spacing:2px;flex:1;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -123,23 +123,38 @@ async function initHands(){
 async function startLive(){
  if(!sel)return;
  var st=$('#status');
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+  st.textContent='this browser cannot reach the camera. open the link in Safari, not inside another app.';
+  return;
+ }
  try{
   st.textContent='asking the camera for permission...';
   cam=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
-  vid=$('#vid'); vid.srcObject=cam; await vid.play();
-  st.textContent='loading hand tracking... first time takes a few seconds';
-  await initHands();
-  enterLive();
  }catch(e){
-  var msg='could not start. ';
-  if(e&&e.name==='NotAllowedError'){ msg+='camera access was blocked for this page. allow the camera, then tap start again.'; }
-  else if(e&&e.name==='NotFoundError'){ msg+='no camera found. try again on your phone or mac, not another device.'; }
-  else if(e&&e.name==='NotReadableError'){ msg+='the camera is busy. close other apps using it, then tap start again.'; }
-  else if(!navigator.mediaDevices){ msg+='this browser window cannot reach the camera. open the link in Safari or Chrome, not inside another app.'; }
-  else{ msg+='it failed on '+String(e&&e.name||e)+'. tap start again, and if it keeps failing tell me that word.'; }
-  st.textContent=msg;
-  if(cam){ var ts=cam.getTracks(); for(var i=0;i<ts.length;i++)ts[i].stop(); cam=null; }
+  startFail(e,'the camera itself said no');
+  return;
  }
+ try{
+  vid=$('#vid'); vid.srcObject=cam; await vid.play();
+ }catch(e){
+  startFail(e,'the camera feed would not start');
+  return;
+ }
+ st.textContent='loading hand tracking... first time takes a few seconds';
+ try{
+  await initHands();
+ }catch(e){
+  startFail(e,'the hand tracker failed to load. check your connection, it downloads once');
+  return;
+ }
+ enterLive();
+}
+
+function startFail(e,step){
+ var st=$('#status');
+ var det=String(e&&e.name||'error')+': '+String((e&&e.message)||'no detail').slice(0,70);
+ st.textContent=step+' ('+det+'). tap start to try again.';
+ if(cam){ var ts=cam.getTracks(); for(var i=0;i<ts.length;i++)ts[i].stop(); cam=null; }
 }
 
 function sizeCanvas(){
