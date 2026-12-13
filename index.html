@@ -111,11 +111,39 @@ function buildGrid(){
 }
 
 var importer=new Function('u','return import(u);');
+var MODEL_URL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 async function initHands(){
  if(landmarker)return;
  var mp=await importer('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14');
  var files=await mp.FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
- var opts={baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1',delegate:'GPU'},runningMode:'VIDEO',numHands:2};
+ var st=$('#status');
+ var buf=null, lastErr=null;
+ for(var att=0;att<3&&!buf;att++){
+  if(att)await new Promise(function(res){setTimeout(res,1200);});
+  var ctrl=new AbortController();
+  var kill=setTimeout(function(){ctrl.abort();},90000);
+  try{
+   var r=await fetch(MODEL_URL,{signal:ctrl.signal});
+   if(!r.ok)throw new Error('HTTP '+r.status);
+   var total=+r.headers.get('content-length')||0;
+   if(r.body&&total){
+    var reader=r.body.getReader(), chunks=[], got=0;
+    while(true){
+     var s=await reader.read();
+     if(s.done)break;
+     chunks.push(s.value); got+=s.value.length;
+     st.textContent='downloading the hand tracker '+Math.round(got/total*100)+'% (only happens once)...';
+    }
+    buf=new Uint8Array(got); var off=0;
+    for(var c=0;c<chunks.length;c++){ buf.set(chunks[c],off); off+=chunks[c].length; }
+   }else{
+    buf=new Uint8Array(await r.arrayBuffer());
+   }
+  }catch(e){ lastErr=e; }
+  clearTimeout(kill);
+ }
+ if(!buf)throw new Error('could not download the hand model ('+(lastErr&&lastErr.name||'network')+'). check wifi or try cellular');
+ var opts={baseOptions:{modelAssetBuffer:buf,delegate:'GPU'},runningMode:'VIDEO',numHands:2};
  try{ landmarker=await mp.HandLandmarker.createFromOptions(files,opts); }
  catch(e){ opts.baseOptions.delegate='CPU'; landmarker=await mp.HandLandmarker.createFromOptions(files,opts); }
 }
